@@ -17,6 +17,7 @@ public sealed class Plugin : IDalamudPlugin
     private const string CommandName = "/jobroulette";
     private const string CommandAlias = "/jr";
     private const string SettingsArgument = "settings";
+    private const string ConfigArgument = "config";
     private const string CurrentJobArgument = "current";
     private const string XpArgument = "xp";
 
@@ -97,7 +98,7 @@ public sealed class Plugin : IDalamudPlugin
                         + "/jobroulette leveling|expert|highlevel|levelcap|trials|msq|allianceraid|normalraid|guildhests|mentor - Request a role-in-need roulette job for that duty roulette.\n"
                         + "/jobroulette glam|glamour - Toggle random Glamour Plate selection on/off.\n"
                         + "/jobroulette current|currentjob - Toggle whether Job Roulette may select your current job.\n"
-                        + "/jobroulette settings - Toggle the Job Roulette settings window."
+                        + "/jobroulette settings|config - Toggle the Job Roulette settings window."
         });
 
         CommandManager.AddHandler(CommandAlias, new CommandInfo(this.OnCommand)
@@ -155,7 +156,7 @@ public sealed class Plugin : IDalamudPlugin
                 return;
             case CommandRequestKind.Invalid:
                 PluginLog.Warning("roulette_failed_unknown_argument argument={Argument}", commandRequest.OriginalArgument);
-                this.PrintError($"Unknown argument '{commandRequest.OriginalArgument}'. Use /jobroulette, xp, a role filter, a roulette name, or settings.");
+                this.PrintError($"Unknown argument '{commandRequest.OriginalArgument}'. Use /jobroulette, xp, a role filter, a roulette name, settings, or config.");
                 return;
         }
     }
@@ -168,7 +169,8 @@ public sealed class Plugin : IDalamudPlugin
             return CommandRequest.JobRoulette(null);
         }
 
-        if (normalizedArguments.Equals(SettingsArgument, StringComparison.OrdinalIgnoreCase))
+        if (normalizedArguments.Equals(SettingsArgument, StringComparison.OrdinalIgnoreCase)
+            || normalizedArguments.Equals(ConfigArgument, StringComparison.OrdinalIgnoreCase))
         {
             return CommandRequest.Settings();
         }
