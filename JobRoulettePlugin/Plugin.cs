@@ -8,6 +8,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using Lumina.Excel.Sheets;
+using NativePlayerState = FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState;
 
 namespace JobRoulettePlugin;
 
@@ -17,6 +18,7 @@ public sealed class Plugin : IDalamudPlugin
     private const string CommandAlias = "/jr";
     private const string SettingsArgument = "settings";
     private const string CurrentJobArgument = "current";
+    private const string XpArgument = "xp";
 
     private static readonly RoleFilter TankFilter = new("tank", JobRole.Tank);
     private static readonly RoleFilter HealerFilter = new("healer", JobRole.Healer);
@@ -90,6 +92,7 @@ public sealed class Plugin : IDalamudPlugin
         CommandManager.AddHandler(CommandName, new CommandInfo(this.OnCommand)
         {
             HelpMessage = "Randomly pick an enabled job and equip its gear set.\n"
+                        + "/jobroulette xp - Randomly pick an enabled class or job below your level cap.\n"
                         + "/jobroulette support|tank|healer|dps|melee|ranged|caster (or magic) - Randomly pick an enabled job from that role.\n"
                         + "/jobroulette leveling|expert|highlevel|levelcap|trials|msq|allianceraid|normalraid|guildhests|mentor - Request a role-in-need roulette job for that duty roulette.\n"
                         + "/jobroulette glam|glamour - Toggle random Glamour Plate selection on/off.\n"
@@ -144,12 +147,15 @@ public sealed class Plugin : IDalamudPlugin
             case CommandRequestKind.JobRoulette:
                 this.RunJobRoulette(commandRequest.RoleFilter);
                 return;
+            case CommandRequestKind.XpRoulette:
+                this.RunJobRoulette(null, xpOnly: true);
+                return;
             case CommandRequestKind.RoleInNeedRoulette:
                 this.HandleRoleInNeedRoulette(commandRequest.Roulette!);
                 return;
             case CommandRequestKind.Invalid:
                 PluginLog.Warning("roulette_failed_unknown_argument argument={Argument}", commandRequest.OriginalArgument);
-                this.PrintError($"Unknown argument '{commandRequest.OriginalArgument}'. Use /jobroulette, a role filter, a roulette name, or settings.");
+                this.PrintError($"Unknown argument '{commandRequest.OriginalArgument}'. Use /jobroulette, xp, a role filter, a roulette name, or settings.");
                 return;
         }
     }
@@ -165,6 +171,11 @@ public sealed class Plugin : IDalamudPlugin
         if (normalizedArguments.Equals(SettingsArgument, StringComparison.OrdinalIgnoreCase))
         {
             return CommandRequest.Settings();
+        }
+
+        if (normalizedArguments.Equals(XpArgument, StringComparison.OrdinalIgnoreCase))
+        {
+            return CommandRequest.XpRoulette();
         }
 
         if (normalizedArguments.Equals("glam", StringComparison.OrdinalIgnoreCase)
@@ -192,7 +203,7 @@ public sealed class Plugin : IDalamudPlugin
         return CommandRequest.Invalid(normalizedArguments);
     }
 
-    private void RunJobRoulette(RoleFilter? roleFilter)
+    private void RunJobRoulette(RoleFilter? roleFilter, bool xpOnly = false)
     {
         var requestedRoleLabel = roleFilter?.DisplayName;
 
@@ -208,6 +219,12 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
+        if (xpOnly)
+        {
+            this.RunXpRoulette(enabledKnownJobs);
+            return;
+        }
+
         var eligibleJobs = this.GetEligibleEnabledJobs(roleFilter);
         if (eligibleJobs.Count == 0)
         {
@@ -219,6 +236,39 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         this.SelectAndEquipRandomJob(eligibleJobs, null);
+    }
+
+    private unsafe void RunXpRoulette(IReadOnlyList<uint> enabledJobIds)
+    {
+        var player = NativePlayerState.Instance();
+        if (player == null || !player->IsLoaded || player->MaxLevel == 0)
+        {
+            this.PrintError("Could not read your level cap. Try /jr xp after your character has loaded.");
+            return;
+        }
+
+        var levelCap = player->MaxLevel;
+        bool IsBelowCap(uint jobId)
+        {
+            var level = PlayerState.GetClassJobLevel(this.jobsById[jobId]);
+            return level > 0 && level < levelCap;
+        }
+
+        var candidates = this.GetEligibleEnabledJobs()
+            .Where(candidate => IsBelowCap(candidate.JobId))
+            .DistinctBy(candidate => candidate.JobId)
+            .ToList();
+        if (candidates.Count > 0)
+        {
+            this.SelectAndEquipRandomJob(candidates, $"XP roll (below level {levelCap})");
+            return;
+        }
+
+        var hasBelowCapJob = enabledJobIds.Any(jobId =>
+            TryResolveUnlockedClassJobId(this.jobsById, jobId, out var unlockedJobId) && IsBelowCap(unlockedJobId));
+        this.PrintError(hasBelowCapJob
+            ? "No enabled class or job below cap can be rolled. Check saved gear sets and the current-job setting."
+            : $"None of your enabled, unlocked classes or jobs are below level {levelCap}.");
     }
 
     private void HandleRoleInNeedRoulette(RouletteDefinition roulette)
@@ -427,6 +477,7 @@ public sealed class Plugin : IDalamudPlugin
         ToggleGlamour,
         ToggleCurrentJob,
         JobRoulette,
+        XpRoulette,
         RoleInNeedRoulette,
         Invalid,
     }
@@ -456,6 +507,8 @@ public sealed class Plugin : IDalamudPlugin
         public static CommandRequest ToggleCurrentJob() => new(CommandRequestKind.ToggleCurrentJob);
 
         public static CommandRequest JobRoulette(RoleFilter? roleFilter) => new(CommandRequestKind.JobRoulette, roleFilter);
+
+        public static CommandRequest XpRoulette() => new(CommandRequestKind.XpRoulette);
 
         public static CommandRequest RoleInNeedRoulette(RouletteDefinition roulette) => new(CommandRequestKind.RoleInNeedRoulette, roulette: roulette);
 
