@@ -8,6 +8,7 @@ Have a lot of jobs and don't know what to play? `Job Roulette` will pick one bas
 
 - Randomly selects from your enabled combat classes and jobs.
 - Switches to the selected job via that job's saved gear set.
+- Main window with quick buttons for random, XP, role-filtered, and Adventurer-in-Need rolls.
 - Configuration UI with role-grouped job toggles.
 - Option to randomly select a glamour plate apply after switching to the selected job.
 - Option to allow or disallow selecting your current job.
@@ -16,8 +17,9 @@ Have a lot of jobs and don't know what to play? `Job Roulette` will pick one bas
 ## In-game usage
 
 - Settings panel allows a selection of jobs. All jobs are enabled by default.
-- Use `/jr settings` or `/jr config` to toggle the settings window.
-- In-game slash command (`/jobroulette`) will randomly pick from the enabled jobs and switch to it.
+- By default, `/jr` and `/jobroulette` open the main window. To roll directly, choose **Roll a random job** under **Default slash command** in settings.
+- Use `/jr ui` or `/jobroulette ui` to open the main window with either setting.
+- Open settings from the main window or use `/jr settings` or `/jr config`.
 - Use `/jr xp` (or `/jobroulette xp`) to roll an enabled combat class or job below your character's level cap. It uses the same saved gear set and current-job settings as a normal roll.
 - Add a role argument to restrict the roulette to enabled jobs in that role, e.g. `/jobroulette tank` or `/jobroulette support`
   - All Supports (tanks and healers): `support`

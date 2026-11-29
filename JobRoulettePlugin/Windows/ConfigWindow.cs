@@ -8,6 +8,7 @@ namespace JobRoulettePlugin;
 public sealed class ConfigWindow : Window
 {
     private static readonly string[] NotificationModeLabels = ["Chat", "Toast", "Chat and Toast"];
+    private static readonly string[] DefaultCommandActionLabels = ["Roll a random job", "Open main window"];
 
     private readonly Configuration configuration;
     private readonly Dictionary<uint, ClassJob> jobsById;
@@ -44,6 +45,18 @@ public sealed class ConfigWindow : Window
         // ── Optional Configs ─────────────────────────────────────────────
         if (ImGui.CollapsingHeader("Optional Configs", ImGuiTreeNodeFlags.DefaultOpen))
         {
+            var defaultAction = (int)this.configuration.DefaultCommandAction;
+            if (ImGui.Combo("Default slash command", ref defaultAction, DefaultCommandActionLabels, DefaultCommandActionLabels.Length))
+            {
+                this.configuration.DefaultCommandAction = (DefaultCommandAction)defaultAction;
+                this.configuration.Save();
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip("Choose what /jr and /jobroulette do when used without arguments.");
+            }
+
             var notificationMode = (int)this.configuration.NotificationMode;
             if (ImGui.Combo("Notification mode##notificationMode", ref notificationMode, NotificationModeLabels, NotificationModeLabels.Length))
             {
