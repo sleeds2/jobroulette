@@ -19,6 +19,7 @@ Have a lot of jobs and don't know what to play? `Job Roulette` will pick one bas
 - Use `/jr settings` or `/jr config` to toggle the settings window.
 - In-game slash command (`/jobroulette`) will randomly pick from the enabled jobs and switch to it.
 - Use `/jr xp` (or `/jobroulette xp`) to roll an enabled combat class or job below your character's level cap. It uses the same saved gear set and current-job settings as a normal roll.
+- In Duty Finder, click the die beside a roulette's Adventurer-in-Need icon to roll an eligible job for that role and equip its gear set.
 - Add a role argument to restrict the roulette to enabled jobs in that role, e.g. `/jobroulette tank` or `/jobroulette support`
   - All Supports (tanks and healers): `support`
   - Tanks: `tank`

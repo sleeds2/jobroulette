@@ -25,20 +25,6 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly RoleFilter HealerFilter = new("healer", JobRole.Healer);
     private static readonly RoleFilter DpsFilter = new("DPS", JobRole.Melee, JobRole.Ranged, JobRole.Caster);
 
-    private static readonly IReadOnlyDictionary<RouletteType, uint> RouletteRowIds = new Dictionary<RouletteType, uint>
-    {
-        [RouletteType.Leveling] = 1,
-        [RouletteType.HighLevelDungeons] = 2,
-        [RouletteType.MainScenario] = 3,
-        [RouletteType.Guildhests] = 4,
-        [RouletteType.Expert] = 5,
-        [RouletteType.Trials] = 6,
-        [RouletteType.LevelCapDungeons] = 8,
-        [RouletteType.Mentor] = 9,
-        [RouletteType.AllianceRaid] = 15,
-        [RouletteType.NormalRaid] = 17,
-    };
-
     private static readonly IReadOnlyDictionary<ContentsRouletteRole, RoleFilter> RoleInNeedFilters = new Dictionary<ContentsRouletteRole, RoleFilter>
     {
         [ContentsRouletteRole.Tank] = TankFilter,
@@ -66,9 +52,12 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IPluginLog PluginLog { get; private set; } = null!;
     [PluginService] internal static IPlayerState PlayerState { get; private set; } = null!;
     [PluginService] internal static IUnlockState UnlockState { get; private set; } = null!;
+    [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
 
     private readonly WindowSystem windowSystem = new("JobRoulette");
     private readonly ConfigWindow configWindow;
+    private readonly DutyFinderRollButtons dutyFinderRollButtons;
     private readonly Random rng = new();
 
     private readonly Configuration configuration;
@@ -89,6 +78,7 @@ public sealed class Plugin : IDalamudPlugin
 
         this.configWindow = new ConfigWindow(this.configuration, this.jobsById);
         this.windowSystem.AddWindow(this.configWindow);
+        this.dutyFinderRollButtons = new DutyFinderRollButtons(GameGui, Framework, DataManager, this.HandleRoleInNeedRoulette);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(this.OnCommand)
         {
@@ -118,6 +108,7 @@ public sealed class Plugin : IDalamudPlugin
         CommandManager.RemoveHandler(CommandAlias);
         PluginInterface.UiBuilder.Draw -= this.DrawUi;
         PluginInterface.UiBuilder.OpenConfigUi -= this.OpenConfigUi;
+        this.dutyFinderRollButtons.Dispose();
         this.windowSystem.RemoveAllWindows();
         PluginLog.Information("plugin_disposed");
     }
@@ -363,7 +354,7 @@ public sealed class Plugin : IDalamudPlugin
     private unsafe RoleInNeedLookupStatus TryGetRoleInNeed(RouletteType rouletteType, out RoleFilter roleFilter)
     {
         roleFilter = null!;
-        if (!RouletteRowIds.TryGetValue(rouletteType, out var rouletteRowId))
+        if (!RouletteCatalog.RowIds.TryGetValue(rouletteType, out var rouletteRowId))
         {
             return RoleInNeedLookupStatus.UnsupportedRoulette;
         }
@@ -565,7 +556,11 @@ public sealed class Plugin : IDalamudPlugin
         return result;
     }
 
-    private void DrawUi() => this.windowSystem.Draw();
+    private void DrawUi()
+    {
+        this.dutyFinderRollButtons.Draw();
+        this.windowSystem.Draw();
+    }
 
     private void OpenConfigUi() => this.configWindow.IsOpen = true;
 

@@ -16,6 +16,20 @@ public enum RouletteType
 
 public static class RouletteCatalog
 {
+    internal static readonly IReadOnlyDictionary<RouletteType, uint> RowIds = new Dictionary<RouletteType, uint>
+    {
+        [RouletteType.Leveling] = 1,
+        [RouletteType.HighLevelDungeons] = 2,
+        [RouletteType.MainScenario] = 3,
+        [RouletteType.Guildhests] = 4,
+        [RouletteType.Expert] = 5,
+        [RouletteType.Trials] = 6,
+        [RouletteType.LevelCapDungeons] = 8,
+        [RouletteType.Mentor] = 9,
+        [RouletteType.AllianceRaid] = 15,
+        [RouletteType.NormalRaid] = 17,
+    };
+
     private static readonly RouletteDefinition[] RouletteDefinitions =
     [
         new(RouletteType.Leveling, "Duty Roulette: Leveling", ["leveling", "level", "ldr"]),
