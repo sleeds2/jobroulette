@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -29,7 +30,8 @@ internal sealed partial class DutyFinderRollButtons : IDisposable
     private readonly IFramework framework;
     private readonly Action<RouletteDefinition> roll;
     private readonly Dictionary<string, RouletteDefinition> roulettesByCategory = new(StringComparer.OrdinalIgnoreCase);
-    private volatile IReadOnlyList<RollButton> buttons = [];
+    private readonly List<RollButton> visibleButtons = new(RouletteCatalog.All.Count);
+    private volatile RollButton[] buttons = [];
     private volatile bool disposed;
 
     public DutyFinderRollButtons(IGameGui gameGui, IFramework framework, IDataManager dataManager, Action<RouletteDefinition> roll)
@@ -41,13 +43,17 @@ internal sealed partial class DutyFinderRollButtons : IDisposable
         var sheet = dataManager.GetExcelSheet<ContentRoulette>();
         foreach (var roulette in RouletteCatalog.All)
         {
-            if (sheet is not null && sheet.TryGetRow(RouletteCatalog.RowIds[roulette.Type], out var row))
+            if (sheet is null || !sheet.TryGetRow(RouletteCatalog.RowIds[roulette.Type], out var row))
             {
-                var category = NormalizeName(row.Category.ExtractText());
-                if (category.Length > 0)
-                {
-                    this.roulettesByCategory.TryAdd(category, roulette);
-                }
+                continue;
+            }
+
+            var category = row.Category.ExtractText();
+            var normalized = NormalizeName(category);
+            if (normalized.Length > 0)
+            {
+                this.roulettesByCategory.TryAdd(category, roulette);
+                this.roulettesByCategory.TryAdd(normalized, roulette);
             }
         }
 
@@ -63,7 +69,7 @@ internal sealed partial class DutyFinderRollButtons : IDisposable
     public void Draw()
     {
         var visibleButtons = this.buttons;
-        if (visibleButtons.Count == 0)
+        if (visibleButtons.Length == 0)
         {
             return;
         }
@@ -117,17 +123,17 @@ internal sealed partial class DutyFinderRollButtons : IDisposable
     {
         // Read native UI state on the framework thread and pass only managed values to Draw.
         var addon = this.gameGui.GetAddonByName<AddonContentsFinder>("ContentsFinder");
-        var agent = AgentContentsFinder.Instance();
         if (addon == null || !addon->IsReady || !addon->IsVisible || addon->NumBlockingAddons != 0
-            || agent == null || agent->SelectedTab != 0 || addon->DutyList == null)
+            || addon->DutyList == null)
         {
             this.buttons = [];
             return;
         }
 
+        var agent = AgentContentsFinder.Instance();
         var list = addon->DutyList;
         var listNode = (AtkResNode*)list->OwnerNode;
-        if (!IsVisible(listNode))
+        if (agent == null || agent->SelectedTab != 0 || !IsVisible(listNode))
         {
             this.buttons = [];
             return;
@@ -136,7 +142,7 @@ internal sealed partial class DutyFinderRollButtons : IDisposable
         var listTop = listNode->ScreenY;
         var listBottom = listTop + listNode->Height * listNode->Transform.M22;
         var unitManager = RaptureAtkUnitManager.Instance();
-        var visibleButtons = new List<RollButton>(this.roulettesByCategory.Count);
+        this.visibleButtons.Clear();
         foreach (var entry in list->Items.AsSpan())
         {
             var item = entry.Value;
@@ -154,7 +160,7 @@ internal sealed partial class DutyFinderRollButtons : IDisposable
             var name = renderer->GetTextNodeById(RouletteNameNodeId);
             var level = renderer->GetTextNodeById(RequiredLevelNodeId);
             if (name == null || level == null || !name->IsVisible() || !level->IsVisible()
-                || !this.roulettesByCategory.TryGetValue(NormalizeName(name->NodeText.ToString()), out var roulette))
+                || this.FindRoulette(name->NodeText.ToString()) is not { } roulette)
             {
                 continue;
             }
@@ -179,11 +185,14 @@ internal sealed partial class DutyFinderRollButtons : IDisposable
 
             if (collision.UnitBase == null || collision.UnitBase == (AtkUnitBase*)addon)
             {
-                visibleButtons.Add(new RollButton(roulette, position, size));
+                this.visibleButtons.Add(new RollButton(roulette, position, size));
             }
         }
 
-        this.buttons = visibleButtons;
+        if (!CollectionsMarshal.AsSpan(this.visibleButtons).SequenceEqual(this.buttons))
+        {
+            this.buttons = this.visibleButtons.ToArray();
+        }
     }
 
     private static unsafe bool IsVisible(AtkResNode* node)
@@ -205,6 +214,9 @@ internal sealed partial class DutyFinderRollButtons : IDisposable
     }
 
     private static string NormalizeName(string name) => NonNameCharacters().Replace(name, string.Empty);
+
+    private RouletteDefinition? FindRoulette(string name) => this.roulettesByCategory.GetValueOrDefault(name)
+        ?? this.roulettesByCategory.GetValueOrDefault(NormalizeName(name));
 
     [GeneratedRegex(@"[^\p{L}\p{M}\p{N}]")]
     private static partial Regex NonNameCharacters();
