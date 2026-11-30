@@ -16,6 +16,7 @@ public sealed class Plugin : IDalamudPlugin
 {
     private const string CommandName = "/jobroulette";
     private const string CommandAlias = "/jr";
+    private const string MainWindowArgument = "ui";
     private const string SettingsArgument = "settings";
     private const string ConfigArgument = "config";
     private const string CurrentJobArgument = "current";
@@ -66,8 +67,10 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IPluginLog PluginLog { get; private set; } = null!;
     [PluginService] internal static IPlayerState PlayerState { get; private set; } = null!;
     [PluginService] internal static IUnlockState UnlockState { get; private set; } = null!;
+    [PluginService] internal static IFramework Framework { get; private set; } = null!;
 
     private readonly WindowSystem windowSystem = new("JobRoulette");
+    private readonly MainWindow mainWindow;
     private readonly ConfigWindow configWindow;
     private readonly Random rng = new();
 
@@ -88,11 +91,14 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         this.configWindow = new ConfigWindow(this.configuration, this.jobsById);
+        this.mainWindow = new MainWindow(this.RunMainWindowRoll, this.OpenConfigUi);
+        this.windowSystem.AddWindow(this.mainWindow);
         this.windowSystem.AddWindow(this.configWindow);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(this.OnCommand)
         {
-            HelpMessage = "Randomly pick an enabled job and equip its gear set.\n"
+            HelpMessage = "Open the Job Roulette window by default. Change this under Default slash command in Settings.\n"
+                        + "/jobroulette ui - Open the Job Roulette window.\n"
                         + "/jobroulette xp - Randomly pick an enabled class or job below your level cap.\n"
                         + "/jobroulette support|tank|healer|dps|melee|ranged|caster (or magic) - Randomly pick an enabled job from that role.\n"
                         + "/jobroulette leveling|expert|highlevel|levelcap|trials|msq|allianceraid|normalraid|guildhests|mentor - Request a role-in-need roulette job for that duty roulette.\n"
@@ -107,6 +113,7 @@ public sealed class Plugin : IDalamudPlugin
         });
 
         PluginInterface.UiBuilder.Draw += this.DrawUi;
+        PluginInterface.UiBuilder.OpenMainUi += this.OpenMainUi;
         PluginInterface.UiBuilder.OpenConfigUi += this.OpenConfigUi;
 
         PluginLog.Information("plugin_initialized supportedJobs={SupportedJobs}, enabledJobs={EnabledJobs}", this.jobsById.Count, this.configuration.EnabledJobIds.Count);
@@ -117,6 +124,7 @@ public sealed class Plugin : IDalamudPlugin
         CommandManager.RemoveHandler(CommandName);
         CommandManager.RemoveHandler(CommandAlias);
         PluginInterface.UiBuilder.Draw -= this.DrawUi;
+        PluginInterface.UiBuilder.OpenMainUi -= this.OpenMainUi;
         PluginInterface.UiBuilder.OpenConfigUi -= this.OpenConfigUi;
         this.windowSystem.RemoveAllWindows();
         PluginLog.Information("plugin_disposed");
@@ -125,9 +133,23 @@ public sealed class Plugin : IDalamudPlugin
     private void OnCommand(string command, string arguments)
     {
         PluginLog.Information("roulette_requested command={Command}, arguments={Arguments}", command, arguments);
-        var commandRequest = ParseCommandRequest(arguments);
+        this.HandleCommandRequest(ParseCommandRequest(arguments, this.configuration.DefaultCommandAction));
+    }
+
+    private void RunMainWindowRoll(string argument)
+    {
+        PluginLog.Information("roulette_requested source=main_window, argument={Argument}", argument);
+        var request = ParseCommandRequest(argument, DefaultCommandAction.RollJob);
+        _ = Framework.RunOnFrameworkThread(() => this.HandleCommandRequest(request));
+    }
+
+    private void HandleCommandRequest(CommandRequest commandRequest)
+    {
         switch (commandRequest.Kind)
         {
+            case CommandRequestKind.MainWindow:
+                this.OpenMainUi();
+                return;
             case CommandRequestKind.Settings:
                 this.configWindow.Toggle();
                 return;
@@ -156,17 +178,24 @@ public sealed class Plugin : IDalamudPlugin
                 return;
             case CommandRequestKind.Invalid:
                 PluginLog.Warning("roulette_failed_unknown_argument argument={Argument}", commandRequest.OriginalArgument);
-                this.PrintError($"Unknown argument '{commandRequest.OriginalArgument}'. Use /jobroulette, xp, a role filter, a roulette name, settings, or config.");
+                this.PrintError($"Unknown argument '{commandRequest.OriginalArgument}'. Use /jobroulette, ui, xp, a role filter, a roulette name, settings, or config.");
                 return;
         }
     }
 
-    private static CommandRequest ParseCommandRequest(string arguments)
+    private static CommandRequest ParseCommandRequest(string arguments, DefaultCommandAction defaultAction)
     {
         var normalizedArguments = arguments.Trim();
+        if (normalizedArguments.Equals(MainWindowArgument, StringComparison.OrdinalIgnoreCase))
+        {
+            return CommandRequest.MainWindow();
+        }
+
         if (string.IsNullOrEmpty(normalizedArguments))
         {
-            return CommandRequest.JobRoulette(null);
+            return defaultAction == DefaultCommandAction.OpenMainWindow
+                ? CommandRequest.MainWindow()
+                : CommandRequest.JobRoulette(null);
         }
 
         if (normalizedArguments.Equals(SettingsArgument, StringComparison.OrdinalIgnoreCase)
@@ -475,6 +504,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private enum CommandRequestKind
     {
+        MainWindow,
         Settings,
         ToggleGlamour,
         ToggleCurrentJob,
@@ -501,6 +531,8 @@ public sealed class Plugin : IDalamudPlugin
         public RouletteDefinition? Roulette { get; }
 
         public string? OriginalArgument { get; }
+
+        public static CommandRequest MainWindow() => new(CommandRequestKind.MainWindow);
 
         public static CommandRequest Settings() => new(CommandRequestKind.Settings);
 
@@ -567,7 +599,17 @@ public sealed class Plugin : IDalamudPlugin
 
     private void DrawUi() => this.windowSystem.Draw();
 
-    private void OpenConfigUi() => this.configWindow.IsOpen = true;
+    private void OpenMainUi()
+    {
+        this.mainWindow.IsOpen = true;
+        this.mainWindow.BringToFront();
+    }
+
+    private void OpenConfigUi()
+    {
+        this.configWindow.IsOpen = true;
+        this.configWindow.BringToFront();
+    }
 
     private void PrintError(string message)
     {

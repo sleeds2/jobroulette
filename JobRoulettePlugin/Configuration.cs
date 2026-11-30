@@ -13,6 +13,8 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public NotificationMode NotificationMode { get; set; } = NotificationMode.Chat;
 
+    public DefaultCommandAction DefaultCommandAction { get; set; } = DefaultCommandAction.OpenMainWindow;
+
     /// <summary>
     /// When true, a random Glamour Plate (1–20) will be applied alongside the selected gear set.
     /// </summary>
@@ -64,4 +66,10 @@ public enum NotificationMode
     Chat,
     Toast,
     ChatAndToast,
+}
+
+public enum DefaultCommandAction
+{
+    RollJob,
+    OpenMainWindow,
 }
