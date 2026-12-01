@@ -67,11 +67,13 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IPluginLog PluginLog { get; private set; } = null!;
     [PluginService] internal static IPlayerState PlayerState { get; private set; } = null!;
     [PluginService] internal static IUnlockState UnlockState { get; private set; } = null!;
+    [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
 
     private readonly WindowSystem windowSystem = new("JobRoulette");
     private readonly MainWindow mainWindow;
     private readonly ConfigWindow configWindow;
+    private readonly DutyFinderRollButtons dutyFinderRollButtons;
     private readonly Random rng = new();
 
     private readonly Configuration configuration;
@@ -92,6 +94,8 @@ public sealed class Plugin : IDalamudPlugin
 
         this.configWindow = new ConfigWindow(this.configuration, this.jobsById);
         this.mainWindow = new MainWindow(this.RunMainWindowRoll, this.OpenConfigUi);
+        this.dutyFinderRollButtons = new DutyFinderRollButtons(
+            DataManager.GetExcelSheet<ContentRoulette>(), RouletteRowIds, this.RunDutyFinderRoll);
         this.windowSystem.AddWindow(this.mainWindow);
         this.windowSystem.AddWindow(this.configWindow);
 
@@ -141,6 +145,12 @@ public sealed class Plugin : IDalamudPlugin
         PluginLog.Information("roulette_requested source=main_window, argument={Argument}", argument);
         var request = ParseCommandRequest(argument, DefaultCommandAction.RollJob);
         _ = Framework.RunOnFrameworkThread(() => this.HandleCommandRequest(request));
+    }
+
+    private void RunDutyFinderRoll(RouletteDefinition roulette)
+    {
+        PluginLog.Information("roulette_requested source=duty_finder, rouletteType={RouletteType}", roulette.Type);
+        _ = Framework.RunOnFrameworkThread(() => this.HandleRoleInNeedRoulette(roulette));
     }
 
     private void HandleCommandRequest(CommandRequest commandRequest)
@@ -597,7 +607,11 @@ public sealed class Plugin : IDalamudPlugin
         return result;
     }
 
-    private void DrawUi() => this.windowSystem.Draw();
+    private void DrawUi()
+    {
+        this.dutyFinderRollButtons.Draw();
+        this.windowSystem.Draw();
+    }
 
     private void OpenMainUi()
     {
